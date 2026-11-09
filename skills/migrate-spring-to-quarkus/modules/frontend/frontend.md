@@ -64,6 +64,19 @@ If the application requires CSRF protection in Quarkus, use `quarkus-rest-csrf`.
 
 Execute each detected sub-module guide (`thymeleaf.md`, `jsp.md`, `freemarker.md`, `jsf.md`) and verify its Validation Checklist.
 
-### Step 5: Compile
+Record the UI migration type of each executed sub-module (see [UI migration types](../../references/mtools-mcp.md#ui-migration-types)), e.g. `thymeleaf-qute` for [thymeleaf.md](thymeleaf.md) or `jsf-myfaces` for [jsf-myfaces.md](jsf-myfaces.md).
+
+### Step 5: Validate
+
+- [ ] **Validate the view layer migration.** Read [references/mtools-mcp.md](../../references/mtools-mcp.md) for the MCP tool definition, then call `quarkit_validate` with:
+  - `validator: "ui"`
+  - `target`: `<target>`, `source`: `<source>`
+  - `uiMigrationType`: the UI migration types recorded in Step 4, comma-separated when several technologies were migrated (e.g. `"thymeleaf-qute,jsp-qute"`)
+
+  You MUST attempt this call. If the tool is not available, log "mtools MCP not available, skipping automated UI validation" and proceed. If no sub-module was executed in Step 4 (only static resources were moved), skip this step: the validator needs at least one UI migration type.
+- [ ] Review the rules reported under `[PASS]`, `[FAIL]` and `[WARN]`.
+- [ ] Address any `[FAIL]` items (leftover legacy files, tags or dependencies, misplaced templates or static resources, CSRF tokens, missing `@CheckedTemplate` templates, view count mismatch, failing Quarkus build) before moving to the next module.
+
+### Step 6: Compile
 
 - [ ] Compile: `cd <target> && ./mvnw clean compile -DskipTests` (Maven) or `cd <target> && ./gradlew clean compileJava -x test` (Gradle)
