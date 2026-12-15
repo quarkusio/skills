@@ -1,6 +1,6 @@
 # Module: Prerequisite — Pre-flight Environment & Toolchain Validation
 
-Validate that the local environment meets all hard requirements before any migration work begins.
+Validate that `<source>` is a Spring Boot project and that the local environment meets all hard requirements before any migration work begins.
 This module **ALWAYS** runs as the first step, before `planning`, `build`, and all transformation modules.
 If any **hard** check fails, the migration is aborted immediately.
 This module runs before planning — `migration-spec.yaml` does not exist yet — so the required version is resolved from available inputs using the priority order below.
@@ -11,7 +11,7 @@ None — this module has no preconditions. It must run before all other modules.
 
 ## Checks
 
-Run all checks below in order. Classify each result as:
+Run the checks below in order. Classify each result as:
 - **PASS** — requirement met; continue.
 - **WARN** — requirement met at a reduced level; note it and continue.
 - **FAIL (hard)** — requirement not met; log the error, stop the migration, and do not proceed.
@@ -20,7 +20,27 @@ After all checks, print the summary table and apply the gate rule.
 
 ---
 
-### 1. JDK Version
+### 1. Spring Boot Project
+
+This check runs first because it only reads files: when `<source>` is not a Spring Boot project, the migration stops before any tool is run.
+
+- [ ] Inspect the build files of `<source>` (the root build file and, for a multi-module project, the module build files) for at least one Spring Boot build marker:
+
+| Build file | Spring Boot build markers |
+|---|---|
+| `pom.xml` | `org.springframework.boot:spring-boot-starter-parent` as `<parent>`, `org.springframework.boot:spring-boot-dependencies` imported in `<dependencyManagement>`, a `org.springframework.boot:spring-boot-starter*` dependency, or the `org.springframework.boot:spring-boot-maven-plugin` plugin |
+| `build.gradle` or `build.gradle.kts` | The `org.springframework.boot` plugin, the `spring-boot-dependencies` BOM, or a `org.springframework.boot:spring-boot-starter*` dependency (also through a version catalog, `gradle/libs.versions.toml`) |
+
+The `io.spring.dependency-management` plugin alone is not a marker.
+It is also used in projects without Spring Boot.
+
+- [ ] At least one marker found: record **PASS** and capture the Spring Boot version when it is declared (parent, BOM or plugin version).
+- [ ] No marker found, or no build file in `<source>`: record **FAIL (hard)**: `<source>` is not a Spring Boot project.
+    - Do not run the other checks: print the summary table with this check only and apply the gate rule.
+
+---
+
+### 2. JDK Version
 
 #### Step 1: Resolve the required JDK version
 
@@ -44,7 +64,7 @@ Call the resolved value `<required_jdk>`.
 
 ---
 
-### 2. Build Tool
+### 3. Build Tool
 
 - [ ] Detect the build tool by checking which files exist at `<source>`:
 
@@ -69,7 +89,7 @@ Capture the exact version string and whether the wrapper or system binary was us
 
 ---
 
-### 3. Container Runtime
+### 4. Container Runtime
 
 - [ ] Try `docker version`, then `podman version` as a fallback.
 - Found and daemon reachable: record **PASS**.
@@ -89,6 +109,7 @@ After completing all checks, print:
 
 Check                  Result   Detail
 ─────────────────────────────────────────────────────────────────
+Spring Boot project    PASS     Spring Boot 3.5.3 (parent in pom.xml)
 JDK version            PASS     OpenJDK 21.0.3 (2024-04-16)
 Build tool             PASS     Maven 3.9.6 (via ./mvnw)
 Container runtime      WARN     Docker found but daemon not running
@@ -115,6 +136,7 @@ Print the relevant guidance for each hard failure:
 
 | Check | Remediation |
 |---|---|
+| Not a Spring Boot project | This skill migrates Spring Boot applications only. Ensure `<source>` points to the root of a Spring Boot project (Spring Boot parent, BOM, starters or plugin in `pom.xml` or `build.gradle(.kts)`) |
 | JDK not found or < `<required_jdk>` | Install JDK `<required_jdk>` from https://adoptium.net and ensure `java` is on your `PATH` |
 | Maven not found | Install Maven from https://maven.apache.org/download.cgi and ensure `mvn` is on your `PATH`, or add an `mvnw` wrapper to the project |
 | Gradle not found | Install Gradle from https://gradle.org/install or add a `gradlew` wrapper to the project |

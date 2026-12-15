@@ -84,7 +84,7 @@ Each module has a gate condition that determines whether it runs:
 
 | Module | Runs when |
 |---|---|
-| **prerequisite** | Always — stops migration if JDK or build tool hard check fails |
+| **prerequisite** | Always — stops migration if the project is not Spring Boot, or if the JDK or build tool hard check fails |
 | **planning** | Always — runs after prerequisite; generates `migration-spec.yaml` |
 | **build** | Spring Boot starters/plugins found in build file |
 | **persistence** | `@Entity`, `JpaRepository`, `CrudRepository`, or `@Repository` found in Java sources |
@@ -126,7 +126,7 @@ skills/migrate-spring-to-quarkus/
 │   ├── planning/
 │   │   └── planning.md               #   Scan project, collect decisions, write migration-spec.yaml
 │   ├── prerequisite/
-│   │   └── prerequisite.md           #   JDK version and build tool check
+│   │   └── prerequisite.md           #   Spring Boot project, JDK version and build tool check
 │   ├── build/
 │   │   ├── build.md                  #   Build file migration (dispatches to Maven or Gradle)
 │   │   ├── maven.md                  #   Maven-specific: pom.xml, dependencies, plugins
