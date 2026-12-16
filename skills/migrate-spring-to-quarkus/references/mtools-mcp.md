@@ -5,7 +5,7 @@ The `mtools` MCP server is a Quarkus MCP server that exposes the following tools
 | Tool | Description | Parameters |
 |------|-------------|------------|
 | `quarkit_analyze` | Scan a project for classes, annotations, interfaces, pom dependencies, and properties | `query` (required), `project_path` |
-| `quarkit_validate` | Validate a migrated Quarkus project against its Spring source | `target` (required), `source`, `validator`, `skipCompile`, `parser`, `uiMigrationType` |
+| `quarkit_validate` | Validate a migrated Quarkus project against its Spring source | `target` (required), `source`, `validator`, `skipCompile`, `parser`, `strategy`, `uiMigrationType` |
 
 ## Verify connectivity
 
@@ -83,9 +83,10 @@ Call the `quarkit_validate` MCP tool to check a migrated Quarkus project against
 |-----------|------|:--------:|---------|-------------|
 | `target` | `string` | **Yes** | — | Directory path of the migrated Quarkus project. |
 | `source` | `string` | For `persistence`, `ui` and `all` | — | Directory path of the original Spring project. |
-| `validator` | `string` | No | `all` | Specific validator to run: `project-setup`, `persistence`, `ui`, or `all`. |
+| `validator` | `string` | No | `all` | Specific validator to run: `project-setup`, `persistence`, `service`, `ui`, or `all`. |
 | `skipCompile` | `string` | No | `"false"` | When `"true"` (case-insensitive), skip the build check of the validators. Any other value means the build runs. |
 | `parser` | `string` | No | `"treesitter"` | Parser engine to use for source parsing: `treesitter` or `javaparser`. |
+| `strategy` | `string` | For `service` | `""` | Migration strategy: `full-quarkus` or `spring-compat`. The tool does not read `migration-spec.yaml`, so pass `decisions.strategy` from it. With `validator: "all"`, the `service` validator only runs when this is set. Any other value returns an error. |
 | `uiMigrationType` | `string` | For `ui` | `""` | UI migration path(s) checked by the `ui` validator. Comma-separated when the project mixes view technologies (e.g. `thymeleaf-qute,jsp-qute`). See [UI migration types](#ui-migration-types). With `validator: "all"`, the `ui` validator only runs when this is set. |
 
 ### Available validators
@@ -94,6 +95,7 @@ Call the `quarkit_validate` MCP tool to check a migrated Quarkus project against
 |-----------|--------|
 | `project-setup` | `pom.xml` and `src/main/resources/application.properties` exist, no `@SpringBootApplication` / `@EnableAutoConfiguration` / `@SpringBootTest` in Java files, no `org.springframework*` dependencies in `pom.xml`, POM coordinates (`groupId`, `artifactId`, `version`), `quarkus-maven-plugin`, `quarkus-bom` in `dependencyManagement`, standard Maven directories (`src/{main,test}/{java,resources}`), `mvn compile` |
 | `persistence` | Entity count, all entities migrated, table names, ID strategy, fields (type, column), relationships (`mappedBy`, collection type), compilation (`mvn compile`, or `gradle compileJava` for Gradle projects) |
+| `service` | Needs the `strategy` argument. `full-quarkus`: no Spring DI annotations (`@Service`, `@Component`, `@Repository`, `@Autowired`, `@Value`, `@Qualifier`, `@Scope`), no `ApplicationContext`/`BeanFactory`/`@EventListener`/`@Enable*` imports, no Spring `@Transactional`/`@Scheduled`/`@Async`/`@Configuration`/`@Bean`. `spring-compat`: no `@Primary`/`@Lazy`/`@Profile`/`@Conditional*`, no `@Transactional(propagation = NESTED)` (`readOnly`/`timeout` → `[WARN]`), no `@Scheduled` `fixedDelay` or `cron` + `initialDelay`, `@Bean` only inside `@Configuration`, and `quarkus-spring-di`/`-tx`/`-scheduled` in the build file when used. Both: no `@Async`, no `SpringApplication.run`/`@SpringBootApplication`/`CommandLineRunner`/`ApplicationRunner` leftovers, every source bean has a scoped target class (`[WARN]` if absent), source runner → `@QuarkusMain`/`@TopCommand` (`[WARN]`), scheduled-method count not lower than source, no `javax.annotation.PostConstruct`/`PreDestroy`. Excludes `src/test`. |
 | `ui` | View layer migration for the given `uiMigrationType`: static resources in `META-INF/resources/`, no Spring CSRF tokens, legacy view technology files, tags, expressions, dependencies and Java classes removed, Qute setup (`quarkus-rest-qute`, templates in `src/main/resources/templates/`, `@CheckedTemplate` template locations, `@MessageBundle` for `{msg:...}`, JAX-RS `@Path` resources) or FreeMarker/MyFaces setup, source/target view parity, Quarkus build (`mvn clean package`, or `gradle clean build` for Gradle projects, which validates templates at build time) |
 | `all` | Run all available validators along with their checks. |
 
@@ -126,6 +128,17 @@ A technology is either migrated to Qute or preserved, so `freemarker-qute` canno
   "parser": "treesitter"
 }
 ```
+
+**Service validator (strategy is read from `decisions.strategy` in `<target>/migration-spec.yaml` and passed in):**
+```json
+{
+  "target": "<quarkus-directory>",
+  "source": "<spring-directory>",
+  "validator": "service",
+  "strategy": "full-quarkus"
+}
+```
+Use `"spring-compat"` when `decisions.strategy` is `spring-compat`. `strategy` is required: omitting it for `validator: "service"` returns an error, and with `validator: "all"` the `service` validator is skipped with a `[WARN]`.
 
 **UI validator for a project mixing Thymeleaf and JSP views:**
 ```json
@@ -169,10 +182,12 @@ When several UI migration types are validated, the rules specific to one type ar
 |---|---|---|
 | "Access denied: path traversal ('..')" | `..` in a path argument | Use a path without `..`. |
 | "Access denied: path … is outside the allowed directories" | Path not under `quarkit.allowed-dirs` | Tell the user to relaunch with `-Dquarkit.allowed-dirs=<dir>` as shown in the message. STOP |
-| "Unknown validator: '…'" / "Error: unknown validator '…'" | Name not discovered (validators are lowercase, e.g. `all`, `persistence`, `project-setup`, `ui`) | Use one from the list in the message, or `all`. |
+| "Unknown validator: '…'" / "Error: unknown validator '…'" | Name not discovered (validators are lowercase, e.g. `all`, `persistence`, `project-setup`, `service`, `ui`) | Use one from the list in the message, or `all`. |
 | "Error: source project path is required for the '…' validator" | `source` missing for `persistence`, `ui` or `all` | Pass the `<source>` path. |
 | "Error: UI migration type cannot be empty" / "Error: Invalid UI migration type: '…'" | `uiMigrationType` missing or misspelled for the `ui` validator | Use the values from [UI migration types](#ui-migration-types). |
 | "Error: UI migration types '…' and '…' cannot be combined" | A technology given as both migrated to Qute and preserved | Pass only the path that was executed. |
 | `[WARN] ui — not run: set uiMigrationType to validate the view layer` | `validator: "all"` without `uiMigrationType` | Expected when the project has no view layer; otherwise call again with `uiMigrationType`. |
+| "Error: strategy is required for the 'service' validator" / "Error: unknown strategy '…'" | `strategy` missing or not `full-quarkus` / `spring-compat` | Pass `decisions.strategy` from `<target>/migration-spec.yaml`. |
+| `[WARN] service — not run: set strategy to validate the service layer` | `validator: "all"` without `strategy` | Call again with `strategy`. |
 | "Error: target/source project path does not exist" | Wrong path | Fix the path to point to the correct directory. |
 | "Error: query must have at least 2 parts" | Malformed query | Fix the query. |
