@@ -47,6 +47,7 @@ include it in the migration report.
       (see [references/dependency-map.md](../../references/dependency-map.md))
 - [ ] Remove Spring messaging imports; add MicroProfile Reactive Messaging imports
 - [ ] Run the [Validation checklist](#validation-checklist)
+- [ ] **Validate messaging migration.** Read [references/mtools-mcp.md](../../references/mtools-mcp.md) for the MCP tool definition, then call `quarkit_validate` with `validator: "messaging"` and the `<source>` and `<target>` paths, plus `transport` set to the `decisions.messaging_transport` value you read above when it is not `none` (the tool does not read `migration-spec.yaml` itself). You MUST attempt this call. If the tool is not available, log "mtools MCP not available, skipping automated messaging validation" and proceed. If reachable, address any `[FAIL]` items before moving to the next module.
 
 ## Broker distinction
 
@@ -417,6 +418,28 @@ After completing all transformations, verify:
 <!-- Useful in future
 - [ ] Messaging-related tests pass where available
 - [ ] Compile: `./mvnw clean compile -DskipTests` passes -->
+
+## Validation
+
+- **Read the instructions** of the **MCP tools** definition here: [references/mtools-mcp.md](../../references/mtools-mcp.md)
+- **Call** `quarkit_validate` with `validator: "messaging"` and the `<source>` and `<target>` paths. No `strategy` is needed: messaging has no compat extension
+  - **`transport`**: pass the `decisions.messaging_transport` value you read from `<target>/migration-spec.yaml` (the tool does not read it itself). It makes the validator also check that `<target>` uses a connector of the transport chosen in planning:
+
+    | `transport` | Connector accepted in `<target>` |
+    |---|---|
+    | `kafka` | `smallrye-kafka` (or `quarkus-messaging-kafka` dependency) |
+    | `amqp` | `smallrye-rabbitmq` or `smallrye-amqp` (or the matching `quarkus-messaging-*` dependency) |
+    | `artemis-jms` | `smallrye-jms` (or `quarkus-artemis-jms` / `smallrye-reactive-messaging-jms` dependency) |
+
+  - Omit `transport` when `decisions.messaging_transport` is `none` or not set. Do not guess a value: an unrecognized one returns `Error: unknown transport '…'`.
+  - Review rules reported under `[PASS]`, `[FAIL]`, and `[WARN]`.
+  - Address any `[FAIL]` items (leftover Spring messaging annotations/imports/dependencies, missing Quarkus connector for a source broker, Spring destinations absent from channel config, unmapped `@KafkaListener`/`@RabbitListener`/`@JmsListener` or producers, channels without connector configuration, incoming/outgoing name conflict `SRMSG00073`, orphaned channels, compile errors).
+  - A `[FAIL] Messaging transport` means `<target>` does not use the transport chosen in planning. Migrate to the connector and extension for that transport (see [Broker distinction](#broker-distinction)). If the plan itself was wrong (e.g. `amqp` recorded for a Kafka source), correct `decisions.messaging_transport` in `migration-spec.yaml` and note it in the migration summary instead of changing the code to satisfy the check.
+  - `amqp` accepts both the RabbitMQ and AMQP 1.0 connectors. A RabbitMQ source must still use `smallrye-rabbitmq`: the `Broker connector` rule rejects AMQP 1.0 for it.
+  - Review `[WARN]` items (remaining `spring.kafka.*`/`spring.rabbitmq.*`/... properties, message type changes, channels relying on connector auto-attachment, consumer `group.id` not preserved, `@Incoming` methods doing blocking work without `@Blocking`, destinations that could not be resolved statically) and either fix them or document the deviation in the migration summary.
+- **If `quarkit_validate` tool is not available:**
+  - Output message: `mtools MCP not available, skipping automated messaging validation.`
+  - Proceed without failing the migration.
 
 ## Watch out
 
