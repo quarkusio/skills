@@ -68,6 +68,8 @@ Record the UI migration type of each executed sub-module (see [UI migration type
 
 ### Step 5: Validate
 
+> Execution order: the Execution Protocol in [SKILL.md](../../SKILL.md) runs COMPILE (step 5) before VALIDATE (step 6). Perform Step 6 (Compile) below first, then this validation. Do not run either twice.
+
 - [ ] **Validate the view layer migration.** Read [references/mtools-mcp.md](../../references/mtools-mcp.md) for the MCP tool definition, then call `quarkit_validate` with:
   - `validator: "ui"`
   - `target`: `<target>`, `source`: `<source>`

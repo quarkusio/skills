@@ -5,12 +5,14 @@ The `mtools` MCP server is a Quarkus MCP server that exposes the following tools
 | Tool | Description | Parameters |
 |------|-------------|------------|
 | `quarkit_analyze` | Scan a project for classes, annotations, interfaces, pom dependencies, and properties | `query` (required), `project_path` |
-| `quarkit_validate` | Validate a migrated Quarkus project against its Spring source | `target` (required), `source`, `validator`, `skipCompile`, `parser`, `strategy`, `transport`, `uiMigrationType` |
+| `quarkit_validate` | Validate a migrated Quarkus project against its Spring source | `target` (required), `source` (required for persistence, service, messaging, ui, all), `validator`, `skipCompile`, `parser`, `strategy`, `transport`, `uiMigrationType` |
+| `quarkit_references_list` | List available Spring to Quarkus reference maps (annotation, config, dependency) | none |
+| `quarkit_reference_lookup` | Look up migration mappings for a Spring annotation, config property, or dependency | `map` (required), `section`, `key`, `mode` |
 
 ## Verify connectivity
 
 Call `tools/list`:
-- Both tools present -> Everything's OK.
+- Expected tools present -> Everything's OK.
 - Cannot connect -> "Cannot connect to the mtools MCP server. Make sure it is running." STOP
 - A tool is missing -> report the missing tool name. STOP
 
@@ -188,6 +190,27 @@ Rules: <total> total | <passed> passed | <failed> failed | <warnings> warnings
 ```
 
 When several UI migration types are validated, the rules specific to one type are suffixed with it, e.g. `no_jsp_files (jsp-qute)`.
+
+## Reference Lookup (`quarkit_references_list`, `quarkit_reference_lookup`)
+
+The MCP server provides access to Spring to Quarkus reference mappings for annotations, configuration properties, and dependencies.
+
+### List reference maps (`quarkit_references_list`)
+
+Call `quarkit_references_list` to list available reference maps along with their sections and record counts.
+
+### Look up a reference (`quarkit_reference_lookup`)
+
+Call `quarkit_reference_lookup` to look up how a Spring annotation, configuration property, or dependency is migrated to Quarkus.
+
+#### Parameters
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|:--------:|---------|-------------|
+| `map` | `string` | **Yes** | — | Reference map to search: `annotation`, `config`, or `dependency`. |
+| `section` | `string` | No | — | Section of the map (e.g. `'Dependency Injection'`). When `key` is omitted, all rows in the section are returned. |
+| `key` | `string` | No | — | Spring annotation, property, or dependency to search for (e.g. `'@Primary'`). |
+| `mode` | `string` | No | `"full"` | `'full'` returns all fields; `'compat'` returns only `spring`, `quarkus`, and `compat`. |
 
 ## Error handling
 

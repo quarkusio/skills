@@ -14,7 +14,7 @@ Load [references/annotation-map.md](../../references/annotation-map.md) before s
 
 - [ ] Migrate entities (JPA → Panache if full Quarkus strategy)
 - [ ] Migrate repositories (Spring Data → Panache if full Quarkus strategy)
-- [ ] **Validate persistence migration.** Read [references/mtools-mcp.md](../../references/mtools-mcp.md) for the MCP tool definition, then call `quarkit_validate` with `validator: "persistence"` and the `<source>` and `<target>` paths. You MUST attempt this call. If the tool is not available, log "mtools MCP not available, skipping automated persistence validation" and proceed. If reachable, address any `[FAIL]` items before moving to the next module.
+- [ ] Compile and validate: performed once, by steps 5 (COMPILE) and 6 (VALIDATE) of the Execution Protocol in [SKILL.md](../../SKILL.md). Do this **before** loading the service module. See "Validation" below for the arguments.
 
 
 ## Entity Layer (Full Quarkus strategy)
@@ -83,13 +83,12 @@ When using the compatibility strategy (`quarkus-spring-data-jpa`), be aware of t
 
 ## Validation
 
-- **Read the instructions** of the **MCP tools** definition here: [references/mtools-mcp.md](../../references/mtools-mcp.md)
-- **Call** `quarkit_validate` tool using arguments as defined part of the MCP Tools definition document
- - Review rules reported under `[PASS]`, `[FAIL]`, and `[WARN]`.
- - Address any `[FAIL]` items (missing entity migrations, mismatched table/column names, ID strategy discrepancies, relationship mappings).
-- **If `quarkit_validate` tool is not available:**
-  - Output message: `source is not available. Skipping automated persistence validation.`
-  - Proceed without failing the migration.
+This is the single place that defines the persistence validation call (executed at step 6 of the Execution Protocol, right after this module's compile):
+
+- Read [references/mtools-mcp.md](../../references/mtools-mcp.md), then call `quarkit_validate` with `validator: "persistence"`, `source=<source>`, `target=<target>`.
+- Review rules reported under `[PASS]`, `[FAIL]`, and `[WARN]`. Address any `[FAIL]` items (missing entity migrations, mismatched table/column names, ID strategy discrepancies, relationship mappings) before moving on.
+- Log: `Module persistence — Validator: persistence <passed>/<total> passed, <failed> failed, <warnings> warnings`.
+- If the tool is not available: log `Module persistence — Validator: UNAVAILABLE — mtools MCP not available`, record it in the module report `notes`, and proceed.
 
 ## Watch out
 

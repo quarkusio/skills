@@ -41,10 +41,56 @@ Load the relevant reference file when working on a module:
 ## Instructions
 
 - Execute the instructions of the modules according to the following Decision Gate Table
-- Always log which Module and Gate check is evaluated and the status using the format:
-  Gate result: <STATUS> and <CONDITION_EVALUATED>
+- **One module at a time, strictly in order.** Load only ONE module file at a time. Do NOT read the next module file until the current module has completed every step of the Execution Protocol (including COMPILE and VALIDATE). Never combine the persistence, service and rest modules in one edit or one command, and never defer a module's validation to a later module.
+- Logging is mandatory and uses these exact formats (print them in the chat, in this order, for every module):
+  1. Before the module starts: `Module <name> — Gate result: <PASS|SKIP|ALWAYS> and <CONDITION_EVALUATED>`
+  2. After COMPILE: `Module <name> — Compile: <OK|FAILED> (<command>)`
+  3. After VALIDATE: `Module <name> — Validator: <validator-name> <passed>/<total> passed, <failed> failed, <warnings> warnings` (or `Validator: none` / `Validator: UNAVAILABLE — <reason>`)
+  4. At the end: `Module <name> — COMPLETE` (or `SKIPPED — <reason>`)
 
-### Decision Gate Table 
+  Example:
+  ```
+  Module persistence — Gate result: PASS and @Entity found in Todo.java
+  Module persistence — Compile: OK (mvn clean compile -DskipTests)
+  Module persistence — Validator: persistence 8/9 passed, 0 failed, 1 warnings
+  Module persistence — COMPLETE
+  ```
+- Every module (including SKIPPED ones) must write `<target>/migration-reports/<module>-report.json` (schema below) before the next module is loaded.
+- Create `<target>/migration-metadata/migration-context.json` when the planning module finishes (schema below) and update it after every module.
+- If you deviate from any of the above (for example, a tool is unavailable), say so explicitly in the log line and in the module report `notes`.
+
+### Module report and context schemas
+
+`<target>/migration-reports/<module>-report.json`:
+
+```json
+{
+  "module": "<name>",
+  "status": "SUCCESS | SKIPPED | PARTIAL | FAILED",
+  "gate_result": "PASS | SKIP | ALWAYS",
+  "gate_condition": "<what was evaluated>",
+  "timestamp": "<ISO-8601>",
+  "compile": { "command": "<cmd>", "result": "OK | FAILED | NOT_APPLICABLE" },
+  "validator": { "name": "<validator or none>", "passed": 0, "total": 0, "failed": 0, "warnings": 0, "result": "PASS | FAIL | UNAVAILABLE | NOT_APPLICABLE" },
+  "files_changed": ["<path>"],
+  "notes": []
+}
+```
+
+`<target>/migration-metadata/migration-context.json`:
+
+```json
+{
+  "generatedAt": "<ISO-8601>",
+  "sourcePath": "<source>",
+  "targetPath": "<target>",
+  "completedModules": ["prerequisite", "planning"],
+  "currentModule": "<name or null>",
+  "moduleReports": { "<module>": "migration-reports/<module>-report.json" }
+}
+```
+
+### Decision Gate Table
 
 - For each module, evaluate whether it applies by inspecting `<source>`. A module executes only when its gate status is: **PASS**.
 - Inspect `<source>` to determine the gate result -- do not rely on blind grep commands; use your understanding of the codebase.
@@ -75,20 +121,43 @@ STEP 0 — PREREQUISITE GATE (mandatory, runs before everything else)
        → continue to the module loop below
 
 FOR module IN [planning, build, persistence, service, rest, messaging, frontend, testing, cleanup]:
+  (strictly sequential — do not LOAD module N+1 until module N reached step 8)
 
-  1. EVALUATE — inspect <source> for the gate condition
+  1. EVALUATE — inspect <source> for the gate condition; log the "Gate result" line
   2. DECIDE
      IF gate == ALWAYS → proceed to step 3
      IF gate == PASS   → proceed to step 3
-     IF gate == SKIP   → log "Module {name}: SKIPPED — {reason}", mark checkbox, continue
-  3. LOAD — read the module file and relevant reference files
+     IF gate == SKIP   → log "Module {name}: SKIPPED — {reason}", write the report (step 7), continue
+  3. LOAD — read ONLY this module's file and its relevant reference files
   4. EXECUTE — read from <source>, write to <target>. Follow the module instructions, adapting to the chosen strategy
-  5. COMPILE — run the compile command in <target> (`cd <target> && ./mvnw clean compile -DskipTests` for Maven, `cd <target> && ./gradlew clean compileJava -x test` for Gradle)
+  5. COMPILE — run the compile command in <target> (`cd <target> && ./mvnw clean compile -DskipTests` for Maven, `cd <target> && ./gradlew clean compileJava -x test` for Gradle). If no wrapper exists, use `mvn` / `gradle` and log that fact.
      Fails → load [modules/compile-fix.md](modules/compile-fix.md) and follow the retry procedure.
              If compile-fix reports MANUAL_REVIEW_REQUIRED (unresolved errors after 3 retries),
              ask the user whether to continue with the next module or stop the migration.
-  6. LOG — mark checkbox as done
+  6. VALIDATE — run the module's validator NOW, before leaving the module (see Validator Table).
+     Any [FAIL] → fix it, re-run COMPILE and VALIDATE. Do not proceed with [FAIL] items open.
+     Tool unavailable → log "Validator: UNAVAILABLE — <reason>" and continue.
+  7. REPORT — write <target>/migration-reports/<module>-report.json and update
+     <target>/migration-metadata/migration-context.json
+  8. LOG — print the "COMPLETE" line and mark the checkbox as done
 ```
+
+### Validator Table
+
+Validators come from the `quarkit_validate` tool of the `mtools` MCP server (see [references/mtools-mcp.md](references/mtools-mcp.md)). Call each one in the VALIDATE step of its own module, never batched later. Pass `skipCompile: "false"` unless the module's COMPILE step has just succeeded.
+
+| Module | `validator` argument | Extra arguments |
+|---|---|---|
+| build | none (`project-setup` is run by cleanup via `all`; it fails while Spring code is still present) | — |
+| persistence | `persistence` | — |
+| service | `service` | `strategy` = `decisions.strategy` from `<target>/migration-spec.yaml` |
+| rest | none | — |
+| messaging | `messaging` | `transport` = `decisions.messaging_transport` from `<target>/migration-spec.yaml` (omit when `none` or not set) |
+| frontend | `ui` | `uiMigrationType` per [references/mtools-mcp.md](references/mtools-mcp.md) |
+| testing | none | — |
+| cleanup | `all` | `strategy` as above; `uiMigrationType` only if a view layer was migrated |
+
+Always pass `source=<source>` and `target=<target>`.
 
 ### Running Individual Modules
 
@@ -99,6 +168,18 @@ To run a single module outside the full migration flow, read all the files in th
 - "Re-run the cleanup module"
 
 The module will use the current `<source>` and `<target>` paths and the chosen strategy (if already decided). If no strategy has been chosen, the module will ask.
+
+## Pre-Verification Self-Check
+
+Before Step 2, confirm for every module in the loop:
+
+- [ ] A `Module <name> — Gate result: ...` log line was printed
+- [ ] `<target>/migration-reports/<module>-report.json` exists
+- [ ] Compile result is recorded (OK, or NOT_APPLICABLE with a reason)
+- [ ] Validator result is recorded (for modules in the Validator Table), with no open [FAIL] items
+- [ ] `<target>/migration-metadata/migration-context.json` lists the module in `completedModules`
+
+If anything is missing, go back and run the missing step for that module now, and note the late execution in that module's report `notes`. Do not start Step 2 until this list is fully ticked.
 
 ## Step 2: Verify the Migration
 
