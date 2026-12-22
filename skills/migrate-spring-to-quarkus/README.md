@@ -106,7 +106,7 @@ Here's a sample MCP configuration (might need to be adapted based on the used ag
     "mtools": {
       "command": "java",
       "args":[
-        "-Dmtool.allowed-dirs=/some/path,/other/path",
+        "-Dquarkit.allowed-dirs=/some/path,/other/path",
         "-jar",
         "/path/to/mtool/mcp-2.0.0-runner.jar"
       ]

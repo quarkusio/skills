@@ -82,8 +82,8 @@ If token usage or cost data is unavailable, set the values to `null` and add a n
 Collect all available data for the report:
 
 - [ ] `<target>/migration-spec.yaml` -- strategy, detected features, entities, services, repositories, controllers, decisions, unresolved issues
-- [ ] `<target>/migration-metadata/migration-context.json` -- completed modules, timestamps, paths
-- [ ] `<target>/migration-reports/*-report.json` -- per-module results (list directory, read each file)
+- [ ] `<target>/migration-metadata/migration-context.json` -- completed modules, timestamps, paths (created by the planning module per SKILL.md)
+- [ ] `<target>/migration-reports/*-report.json` -- per-module results (list directory, read each file; one is written per module by SKILL.md Execution Protocol step 7)
 - [ ] `<target>/migration-metadata/testlogs.txt` -- test output (if exists)
 
 If a file does not exist, skip it. Note "data not available" in the corresponding section of the summary.

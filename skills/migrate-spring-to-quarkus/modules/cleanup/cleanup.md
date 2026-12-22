@@ -14,7 +14,7 @@ Read `<target>/migration-spec.yaml` at module start:
 - [ ] Remove unused Spring dependencies from `<target>` build file (`pom.xml` or `build.gradle(.kts)`)
 - [ ] Remove stale Spring configuration properties in `<target>`
 - [ ] Remove orphaned Spring config files (`application-*.properties/yml` that have no Quarkus equivalent) from `<target>`
-- [ ] Compile: `cd <target> && ./mvnw clean compile -DskipTests` (Maven) or `cd <target> && ./gradlew clean compileJava -x test` (Gradle)
+- [ ] Compile and validate: performed by steps 5 (COMPILE) and 6 (VALIDATE) of the Execution Protocol in [SKILL.md](../../SKILL.md): call `quarkit_validate` with `validator: "all"`, `source`, `target`, `strategy` from `decisions.strategy` (and `uiMigrationType` only if a view layer was migrated). This also runs `project-setup`.
 
 ## Main class removal
 

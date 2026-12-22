@@ -5,12 +5,14 @@ Preserve the FreeMarker view layer using the Quarkiverse
 
 All files to transform are in `<target>`. Do not modify `<source>`.
 
+Load [references/config-map.md](../../references/config-map.md) (Templating, FreeMarker) before starting.
+
 ## What to do
 
 - [ ] Add `io.quarkiverse.freemarker:quarkus-freemarker` using the Quarkus extension tooling (see [Dependencies](#dependencies))
-- [ ] Move `.ftl`, `.ftlh`, and `.ftlx` files to `src/main/resources/templates/` (mandatory location for Quarkus FreeMarker)
-- [ ] Migrate `spring.freemarker.*` configuration properties to `quarkus.freemarker.*` equivalents (see [Config Migration](#config-migration))
-- [ ] Remove `FreeMarkerConfigurer` and `FreeMarkerViewResolver` Spring beans and their imports
+- [ ] Move `.ftl`, `.ftlh`, and `.ftlx` files to `src/main/resources/freemarker/templates/` (default location of the extension)
+- [ ] Migrate `spring.freemarker.*` configuration properties using config-map.md
+- [ ] Register the custom directives of `FreeMarkerConfigurer` with `quarkus.freemarker.directives.*` (see [Directives](#4-directives)), then remove the `FreeMarkerConfigurer` and `FreeMarkerViewResolver` Spring beans and their imports
 - [ ] Migrate controllers: replace Spring MVC `ModelAndView` return with JAX-RS resources using injected `freemarker.template.Configuration` (see [Critical Rules](#critical-rules))
 - [ ] Remove `<#import "/spring.ftl" as spring>` directives and all `<@spring.*>` macro calls (see [Spring Macro Removal](#spring-macro-removal))
 - [ ] Remove Spring CSRF tokens from FreeMarker templates and JavaScript
@@ -35,28 +37,12 @@ Use the Quarkus extension tooling to automatically resolve the compatible versio
 > platform BOM. Always use the `quarkus:add-extension` / `addExtension` commands above so the correct version
 > compatible with your Quarkus stream is resolved automatically.
 
-## Config Migration
-
-Replace `spring.freemarker.*` properties in `<target>/src/main/resources/application.properties`:
-
-| Spring Boot | Quarkus | Notes |
-|---|---|---|
-| `spring.freemarker.template-loader-path=classpath:/templates/` | `quarkus.freemarker.base-path=templates` | Path relative to `src/main/resources/`; no `classpath:` prefix |
-| `spring.freemarker.default-encoding=UTF-8` | `quarkus.freemarker.default-encoding=UTF-8` | Same value |
-| `spring.freemarker.cache=true` | `quarkus.freemarker.enable-cache=true` | Caching toggle |
-| `spring.freemarker.suffix=.ftl` | *(remove)* | Not a Quarkus config key — templates are resolved by the full filename passed to `cfg.getTemplate(name)` |
-| `spring.freemarker.expose-spring-macro-helpers=true` | *(remove)* | Spring macro helpers are not available in Quarkus |
-| `spring.freemarker.expose-request-attributes=true` | *(remove)* | Pass request data explicitly via the model map |
-
-Remove any remaining `spring.freemarker.*` properties that have no Quarkus equivalent.
-
 ## Critical Rules
 
 ### 1. Template Location
 
-`.ftl`, `.ftlh`, and `.ftlx` files **must** be placed under `src/main/resources/templates/`.
-The extension resolves templates relative to `quarkus.freemarker.base-path` (default: `templates`), which maps
-to `src/main/resources/templates/` on the classpath.
+Place `.ftl`, `.ftlh`, and `.ftlx` files under `src/main/resources/freemarker/templates/`, keeping their
+sub-directories. This is the default location: do not set `quarkus.freemarker.base-path` or `quarkus.freemarker.includes`.
 
 ### 2. Controller Migration Pattern
 
@@ -100,7 +86,8 @@ public class ProductResource {
 ```
 
 Key points:
-- `cfg.getTemplate(name)` resolves from `quarkus.freemarker.base-path` — use the filename including extension.
+- `cfg.getTemplate(name)` resolves from the template location — use the filename including extension.
+- A resource rendering a single template can inject it instead: `@Inject @TemplatePath("products.ftl") Template products;` (`io.quarkiverse.freemarker.TemplatePath`).
 - `template.process(model, writer)` throws checked `IOException` and `TemplateException`; declare or wrap them.
 - Return the rendered `String` from the JAX-RS method with `@Produces(MediaType.TEXT_HTML)`.
 
@@ -108,6 +95,22 @@ Key points:
 
 `org.springframework.web.servlet.ModelAndView` has no Quarkus equivalent. Remove it entirely.
 Pass all data through the `Map<String, Object>` model argument to `template.process()`.
+
+### 4. Directives
+
+Custom directives registered on `FreeMarkerConfigurer` must be moved before the bean is removed, keeping the same alias:
+
+```java
+// BEFORE (Spring):
+configurer.setFreemarkerVariables(Map.of("base64", new Base64Directive()));
+```
+
+```properties
+# AFTER (Quarkus, application.properties):
+quarkus.freemarker.directives.base64=org.acme.Base64Directive
+```
+
+The directive class needs a public no-argument constructor.
 
 ## Spring Macro Removal
 
@@ -139,7 +142,8 @@ The Spring FreeMarker macro library (`/spring.ftl`) is not available in Quarkus.
 - [ ] `quarkus-freemarker` dependency is present in build file
 - [ ] No `spring-boot-starter-freemarker` or standalone `freemarker` dependency remains
 - [ ] `FreeMarkerConfigurer` and `FreeMarkerViewResolver` beans and imports are removed
-- [ ] All `.ftl`, `.ftlh`, and `.ftlx` files are located under `src/main/resources/templates/`
+- [ ] All `.ftl`, `.ftlh`, and `.ftlx` files are located under `src/main/resources/freemarker/templates/`
+- [ ] Custom directives of `FreeMarkerConfigurer` are registered with `quarkus.freemarker.directives.*`
 - [ ] No `spring.freemarker.*` properties remain in `application.properties`
 - [ ] No `<#import "/spring.ftl" as spring>` directives or `<@spring.*>` macro calls remain
 - [ ] Controllers inject `freemarker.template.Configuration` and render via `template.process()`

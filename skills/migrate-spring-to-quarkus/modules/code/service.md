@@ -2,7 +2,7 @@
 
 Migrate Spring services, dependency injection, configuration injection, transactions, scheduling and application bootstrap to Quarkus equivalents.
 
-Scope: `@Service`, `@Component`, `@Autowired`, `@Value`, `@Bean`, `@Configuration`, `@Transactional`, `@Scheduled`, `@Async`, the `@SpringBootApplication` main class, and `CommandLineRunner` / `ApplicationRunner`. Controllers belong to the [rest module](rest.md).
+Scope: `@Service`, `@Component`, `@Autowired`, `@Value`, `@Bean`, `@Configuration`, `@Transactional`, `@Scheduled`, `@Async`, the `@SpringBootApplication` main class, and `CommandLineRunner` / `ApplicationRunner`. Controllers belong to the [rest module](rest.md), except that `@Autowired` and `@Value` are migrated here **in every class, including controllers**, so that this module's validation passes.
 
 All files to transform are in `<target>` (already copied there by the build module). Do not modify `<source>`.
 
@@ -17,7 +17,7 @@ Load [references/annotation-map.md](../../references/annotation-map.md) before s
 - [ ] Migrate DI annotations (`@Autowired` → `@Inject`, `@Component` → `@ApplicationScoped`, etc.)
 - [ ] Migrate `@Transactional` according to the strategy (see [Transactions](#transactions))
 - [ ] Remove `@SpringBootApplication` main class
-- [ ] Compile: `cd <target> && ./mvnw clean compile -DskipTests` (Maven) or `cd <target> && ./gradlew clean compileJava -x test` (Gradle)
+- [ ] Compile and validate: performed once, by steps 5 (COMPILE) and 6 (VALIDATE) of the Execution Protocol in [SKILL.md](../../SKILL.md). Do this **before** loading the rest module. See "Validation" below for the arguments.
 
 Use the annotation-map.md reference for the full mapping. Below are the key patterns with before/after examples.
 
@@ -221,6 +221,15 @@ public void archive(Todo todo) { ... }
 - `propagation = NESTED` fails the build — replace it as above
 - `readOnly` and `timeout` compile but are ignored at runtime (Quarkus only logs a warning) — flag each use in the migration summary as a behavioral difference
 - `isolation` (other than `DEFAULT`), `value` / `transactionManager` and `label` are also unsupported and ignored with a warning
+
+## Validation
+
+This is the single place that defines the service validation call (executed at step 6 of the Execution Protocol, right after this module's compile):
+
+- Read [references/mtools-mcp.md](../../references/mtools-mcp.md), then call `quarkit_validate` with `validator: "service"`, `source=<source>`, `target=<target>`, and `strategy` = `decisions.strategy` from `<target>/migration-spec.yaml` (the tool does not read the spec itself).
+- Review rules reported under `[PASS]`, `[FAIL]`, and `[WARN]`. Address any `[FAIL]` items (leftover Spring DI/`@Value`/`@Transactional`/`@Scheduled`/`@Async`/`@Configuration`/`@Bean` usages, `SpringApplication.run` or runner leftovers, missing CDI scope on a migrated bean, missing `quarkus-spring-*` extension for `spring-compat`, `javax.annotation` lifecycle imports) before moving on.
+- Log: `Module service — Validator: service <passed>/<total> passed, <failed> failed, <warnings> warnings`.
+- If the tool is not available: log `Module service — Validator: UNAVAILABLE — mtools MCP not available`, record it in the module report `notes`, and proceed.
 
 ## Watch out
 

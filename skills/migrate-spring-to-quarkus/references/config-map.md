@@ -135,6 +135,21 @@ Environment overrides use relaxed binding: SmallRye Config maps `FOO_BAR_BAZ` on
 
 **`@CheckedTemplate`** validates expressions at **build time** — no Thymeleaf equivalent. Use `@CheckedTemplate(requireTypeSafeExpressions = false)` to relax during migration.
 
+## Templating (FreeMarker preserved with `quarkus-freemarker`)
+
+| Spring Boot (FreeMarker) | Quarkus (`quarkus-freemarker`) |
+|---|---|
+| `spring.freemarker.template-loader-path=classpath:/templates/` | Remove; templates in `src/main/resources/freemarker/templates/` (default location) |
+| `spring.freemarker.template-loader-path=file:/some/dir/` | `quarkus.freemarker.file-paths=/some/dir` |
+| `spring.freemarker.default-encoding` | `quarkus.freemarker.default-encoding` |
+| `spring.freemarker.settings.number_format` | `quarkus.freemarker.number-format` |
+| `spring.freemarker.settings.boolean_format` | `quarkus.freemarker.boolean-format` |
+| `spring.freemarker.settings.template_exception_handler` | `quarkus.freemarker.template-exception-handler` (`rethrow`, `debug`, `html-debug`, `ignore`) |
+| `spring.freemarker.cache`, `suffix`, `expose-*` | Remove; no Quarkus equivalent |
+| `FreeMarkerConfigurer` directive variables | `quarkus.freemarker.directives.<alias>=<class>` |
+
+**Template location:** the default location applies only when neither `quarkus.freemarker.base-path` nor `quarkus.freemarker.includes` is set. To use another location, set **both**: `base-path` without `includes` fails the build.
+
 ## Spring Cloud Config Server
 
 | Spring Boot | Quarkus (`quarkus-spring-cloud-config-client`) |

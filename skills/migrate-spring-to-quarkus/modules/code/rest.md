@@ -16,7 +16,7 @@ Load [references/annotation-map.md](../../references/annotation-map.md) before s
 - [ ] Migrate controllers/resources (Spring MVC → JAX-RS if full Quarkus strategy)
 - [ ] Migrate `Model.addAttribute()` → Qute `Template.data()` or `@CheckedTemplate`
 - [ ] Migrate `return "redirect:..."` → `Response.seeOther()`
-- [ ] Compile: `cd <target> && ./mvnw clean compile -DskipTests` (Maven) or `cd <target> && ./gradlew clean compileJava -x test` (Gradle)
+- [ ] Compile: performed by step 5 (COMPILE) of the Execution Protocol in [SKILL.md](../../SKILL.md). No validator for this module.
 
 Use the annotation-map.md reference for the full mapping. Below are the key patterns with before/after examples.
 

@@ -37,7 +37,12 @@ All files written by the planning module (including `migration-spec.yaml`) go in
 
 1. **Build Descriptor**:
    - Maven (`pom.xml`) or Gradle (`build.gradle` / `build.gradle.kts`).
-   - Identify: `spring_boot_version`, source `java_version`, `build_tool` (`Maven` or `Gradle`).
+   - Identify:
+     - `build_tool`: `Maven` or `Gradle`.
+     - `spring_boot_version`: from parent POM `<version>`, dependency management BOM version, or Gradle Spring Boot plugin version.
+     - `source_technology.java_version`:
+       - **Maven (`pom.xml`)**: extract from `<java.version>`, `<maven.compiler.source>`, `<maven.compiler.target>`, `<maven.compiler.release>`, or `<release>` / `<source>` in `maven-compiler-plugin`. If not explicitly declared, infer from the Spring Boot version baseline (e.g. Spring Boot 3.x → `17`, Spring Boot 2.x → `8` or `11`).
+       - **Gradle (`build.gradle` / `build.gradle.kts`)**: extract from `sourceCompatibility`, `targetCompatibility`, `jvmTarget`, `java.toolchain.languageVersion`, or `JavaVersion.VERSION_*`. If not explicitly declared, infer from the Spring Boot version baseline.
 2. **Java Sources**:
    - Inspect annotations, imports, and classes to evaluate selective feature flags:
 
@@ -147,7 +152,7 @@ Only proceed to ask the user (or apply defaults) for decisions not already resol
 Based on the source project analysis above, I need a few decisions before starting the migration:
 
 1. **Target Quarkus version** — Latest stable is <API-resolved version>. Use this or specify another?
-2. **Target Java version** — Your source project uses JDK <source_java_version>. The minimum for Quarkus <version> is <minimum>. Use <source_java_version> or specify another?
+2. **Target Java version** — Your source project uses JDK <source_java_version>. The minimum for Quarkus <version> is <minimum>. Default is <max(source_java_version, minimum)>. Use <max(source_java_version, minimum)> or specify another?
 3. **Migration strategy**:
    - `full-quarkus` (recommended): Replace Spring with JAX-RS/CDI/Panache — full Quarkus experience
    - `spring-compat`: Keep Spring annotations via Quarkus compatibility extensions — minimal code changes
@@ -162,7 +167,7 @@ In **non-interactive mode**, apply defaults without asking:
 | # | Decision | Non-interactive default |
 |---|---|---|
 | 1 | Target Quarkus version | API-resolved latest stable from `code.quarkus.io/api/streams` |
-| 2 | Target Java version | Minimum JDK required by the resolved Quarkus version (today: JDK 17 for Quarkus 3.x, JDK 21 for Quarkus 4.x) |
+| 2 | Target Java version | `max(source_java_version, min_quarkus_jdk)` — preserve the source Java version if it already meets the target Quarkus minimum (e.g. Java 21 stays 21), or upgrade to the Quarkus minimum if source is lower (e.g. Java 8/11 upgrades to 17 for Quarkus 3.x; Java 17 upgrades to 21 for Quarkus 4.x). Never downgrade below `source_java_version`. |
 | 3 | Migration strategy | `full-quarkus` |
 
 #### Stage 2: Conditional Decisions (Based on Stage 1 and Detected Features)

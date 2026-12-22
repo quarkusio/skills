@@ -30,7 +30,8 @@ Use the first source that provides a value (highest priority first):
 |---|---|---|
 | 1 | Skill argument | `java_version` passed directly when invoking the skill |
 | 2 | `.quarkus-migration.yml` | `java_version` field in `<source>/.quarkus-migration.yml` (if the file exists) |
-| 3 | Safe default | **17** — the absolute minimum required by any supported Quarkus version (Quarkus 3.x requires JDK 17; Quarkus 4.x requires JDK 21) |
+| 3 | Source project build descriptor | Source Java version declared in `<source>` build file (`pom.xml` properties `<java.version>`/`<maven.compiler.source>`/`<release>` or `build.gradle(.kts)` `sourceCompatibility`/`toolchain`). If source Java version >= 17, use `<source_java_version>`. |
+| 4 | Safe default | **17** — the absolute minimum required by any supported Quarkus version (Quarkus 3.x requires JDK 17; Quarkus 4.x requires JDK 21) |
 
 Call the resolved value `<required_jdk>`.
 
