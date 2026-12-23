@@ -260,6 +260,7 @@ Use the output as the value of `metadata.generatedAt`. Do not hardcode or guess 
 
 Complete `<target>/migration-spec.yaml`:
 - **If `quarkit_analyze` wrote it in Step 1**: edit the file, do not write it again from scratch. Add the missing sections and fields (`project`, `target_technology`, `detected_features.view_layer`, `decisions`, `metadata.generatedAt`). Do not change the values written by `quarkit_analyze`, except a value that is `unknown`: replace it with the one detected in 1.2.
+  When the file is complete, compare it with the `outputs` of `<target>/quarkit-analyze.json`. Each value must be the same, except the ones that were `unknown`. Fix any difference.
 - **Otherwise**: write the whole file.
 
 In both cases, the final file must have all these fields:
