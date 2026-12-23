@@ -35,6 +35,50 @@ All files written by the planning module (including `migration-spec.yaml`) go in
 
 ### Step 1: Scan Source Project & Detect Features
 
+#### 1.1 Analyze with `quarkit_analyze` (preferred)
+
+If the `quarkit_analyze` MCP tool is available, call it on the copy of the project.
+See [references/mtools-mcp.md](../../references/mtools-mcp.md) for the tool definition.
+Use absolute paths:
+
+```json
+{
+  "query": "spring-quarkus-planning.yml",
+  "project_path": "<target>",
+  "output_path": "<target>/quarkit-analyze.json",
+  "report_type": "migration-spec"
+}
+```
+
+The server writes these fields to `<target>/migration-spec.yaml`:
+- `source_technology`: `spring_boot_version`, `java_version`, `build_tool`
+- `detected_features`: all the flags except `view_layer`
+- `metadata.complexity`
+
+Then follow the first row that matches:
+
+| Result | Action |
+|---|---|
+| Success | Read `<target>/migration-spec.yaml` and use its values. Do not detect them again. Use 1.2 only for `view_layer` and for any field above that is missing or `unknown`. |
+| Error with "does not meet the precondition of the plan" | Check the build files as described below. |
+| Tool not available, or any other error | Log the reason and do the full manual detection (1.2). Do not stop the migration. |
+
+**Precondition not met**: quarkit found no Spring Boot in the root build file.
+It does not read the build files of the modules or a Gradle version catalog.
+This check is a workaround for [snowdrop/quarkit#505](https://github.com/snowdrop/quarkit/issues/505). Remove it when the issue is fixed.
+Look for `org.springframework.boot` in the module build files and in `gradle/libs.versions.toml`:
+- Found: log it and do the full manual detection (1.2).
+- Not found: the project is not a Spring Boot project. Do not use the manual detection. Print this and **stop the migration**, as the prerequisite module does. Do not load or execute any other module:
+  ```
+  Gate: FAIL — Spring Boot project: <source> is not a Spring Boot project
+  This skill migrates Spring Boot applications only. Ensure <source> points to the root of a Spring Boot project (Spring Boot parent, BOM, starters or plugin in pom.xml or build.gradle(.kts))
+  Migration aborted — prerequisite gate failed: Spring Boot project
+  ```
+
+#### 1.2 Manual detection (fallback)
+
+Detect only the values that 1.1 did not give.
+
 1. **Build Descriptor**:
    - Maven (`pom.xml`) or Gradle (`build.gradle` / `build.gradle.kts`).
    - Identify: `spring_boot_version`, source `java_version`, `build_tool` (`Maven` or `Gradle`).
@@ -214,7 +258,12 @@ date -u +"%Y-%m-%dT%H:%M:%SZ"
 
 Use the output as the value of `metadata.generatedAt`. Do not hardcode or guess the timestamp.
 
-Write the specification to `<target>/migration-spec.yaml`.
+Complete `<target>/migration-spec.yaml`:
+- **If `quarkit_analyze` wrote it in Step 1**: edit the file, do not write it again from scratch. Add the missing sections and fields (`project`, `target_technology`, `detected_features.view_layer`, `decisions`, `metadata.generatedAt`). Do not change the values written by `quarkit_analyze`, except a value that is `unknown`: replace it with the one detected in 1.2.
+  When the file is complete, compare it with the `outputs` of `<target>/quarkit-analyze.json`. Each value must be the same, except the ones that were `unknown`. Fix any difference.
+- **Otherwise**: write the whole file.
+
+In both cases, the final file must have all these fields:
 
 ```yaml
 project:

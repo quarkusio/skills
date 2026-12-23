@@ -4,15 +4,17 @@ The `mtools` MCP server is a Quarkus MCP server that exposes the following tools
 
 | Tool | Description | Parameters |
 |------|-------------|------------|
-| `quarkit_analyze` | Scan a project for classes, annotations, interfaces, pom dependencies, and properties | `query` (required), `project_path` |
+| `quarkit_analyze` | Scan a project for classes, annotations, interfaces, pom dependencies, and properties | `query` (required), `project_path`, `output_path`, `report_type` |
 | `quarkit_validate` | Validate a migrated Quarkus project against its Spring source | `target` (required), `source` (required), `validator`, `skipCompile`, `parser` |
 
 ## Verify connectivity
 
 Call `tools/list`:
 - Both tools present -> Everything's OK.
-- Cannot connect -> "Cannot connect to the mtools MCP server. Make sure it is running." STOP
-- A tool is missing -> report the missing tool name. STOP
+- Cannot connect -> "Cannot connect to the mtools MCP server. Make sure it is running."
+- A tool is missing -> report the missing tool name.
+
+In the last two cases, do not stop the migration: follow the fallback of the module that needs the tool.
 
 ## Analyze application (`quarkit_analyze`)
 
@@ -22,8 +24,10 @@ Call the `quarkit_analyze` MCP tool to scan a project and list its classes, inte
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|:--------:|---------|-------------|
-| `query` | `string` | **Yes** | — | Semicolon-separated list of query expressions (e.g. `java class all;pom dependency all`). |
+| `query` | `string` | **Yes** | — | Semicolon-separated list of query expressions (e.g. `java class all;pom dependency all`), or the name of a plan packaged with the server (e.g. `spring-quarkus-planning.yml`). |
 | `project_path` | `string` | No | `.` | Directory path where the project to analyze is located. |
+| `output_path` | `string` | No | `<project_path>/quarkit-analyze.json` | Path of the JSON report saved by the server. |
+| `report_type` | `string` | No | `json` | Use `migration-spec` to also write `migration-spec.yaml` next to `output_path`. See [Write `migration-spec.yaml`](#write-migration-specyaml). |
 
 ### Query syntax
 
@@ -72,6 +76,43 @@ Found <X> match(es):
 ```
 
 > NOTE: A query without results is reported as "No matches found".
+
+### Write `migration-spec.yaml`
+
+The [planning module](../modules/planning/planning.md) uses this call to get the facts about the source project.
+It needs a quarkit version with `report_type: migration-spec` ([snowdrop/quarkit#503](https://github.com/snowdrop/quarkit/pull/503)).
+
+```json
+{
+  "query": "spring-quarkus-planning.yml",
+  "project_path": "<target>",
+  "output_path": "<target>/quarkit-analyze.json",
+  "report_type": "migration-spec"
+}
+```
+
+`spring-quarkus-planning.yml` is a plan packaged with the server: give only its name, without a path.
+The server writes `<target>/migration-spec.yaml` with these fields:
+
+| Section | Fields |
+|---|---|
+| `source_technology` | `spring_boot_version`, `java_version`, `build_tool` |
+| `detected_features` | `spring_web`, `spring_data_jpa`, `spring_security`, `spring_kafka`, `spring_rabbitmq`, `spring_jms`, `spring_scheduled`, `spring_cache` |
+| `metadata` | `complexity` |
+
+- `detected_features.view_layer` is not written: detect it manually.
+- When the file exists, only these fields change. The other fields are kept, but the comments are lost.
+- A version that cannot be found is written as `unknown`.
+- A field without a value is not written. The reason is in the `warnings` of the JSON report, not in the response.
+
+On success, the response is a summary that starts with `status: FOUND`, and `outputPath` lists the two files.
+When there is nothing to write, the response is an error and `migration-spec.yaml` does not change:
+
+```
+Nothing written to '<target>/migration-spec.yaml': <reason>. The JSON analyze report has been saved to the file: <target>/quarkit-analyze.json
+```
+
+The planning module says what to do for each error.
 
 ## Validate migration (`quarkit_validate`)
 
@@ -137,7 +178,9 @@ Rules: <total> total | <passed> passed | <failed> failed | <warnings> warnings
 | Failure | Cause | Action |
 |---|---|---|
 | "Access denied: path traversal ('..')" | `..` in a path argument | Use a path without `..`. |
-| "Access denied: path … is outside the allowed directories" | Path not under `mtool.allowed-dirs` | Tell the user to relaunch with `-Dmtool.allowed-dirs=<dir>` as shown in the message. STOP |
+| "Access denied: path … is outside the allowed directories" | Path not under `quarkit.allowed-dirs` | Tell the user to relaunch with `-Dquarkit.allowed-dirs=<dir>` as shown in the message. Do not stop the migration: follow the fallback of the module that made the call. |
 | "Unknown validator: '…'" / "Error: unknown validator '…'" | Name not discovered (validators are lowercase, e.g. `all`, `persistence`, `project-setup`) | Use one from the list in the message, or `all`. |
 | "Error: target/source project path does not exist" | Wrong path | Fix the path to point to the correct directory. |
 | "Error: query must have at least 2 parts" | Malformed query | Fix the query. |
+| "Nothing written to '…/migration-spec.yaml'" | No value for `migration-spec.yaml`, e.g. the project does not meet the precondition of the plan | Follow Step 1 of the [planning module](../modules/planning/planning.md). |
+| "Invalid report_type 'migration-spec'" | The quarkit version is too old | Update quarkit, or use the fallback of the planning module. |
